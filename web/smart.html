@@ -150,6 +150,7 @@ button.on{background:#eef2ff;border-color:var(--blue);color:var(--blue)}
 .rp-sw.o{background:#eef3fe}.rp-sw.o .h{color:#1d4ed8}.rp-sw.t{background:#fff6e5}.rp-sw.t .h{color:#9a5b00}
 .rp-foot{font-size:10px;color:var(--muted);margin-top:10px;line-height:1.45}
 @media (max-width:1100px){.rp-top{grid-template-columns:1fr 96px}.rp-sc{grid-column:1/-1}.rp-grid{grid-template-columns:1fr}.rp-swot{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:820px){header{flex-wrap:wrap;padding:10px 12px 4px;gap:8px}main{padding:4px 12px 16px;overflow-x:auto}.cards{grid-template-columns:1fr}#stage{min-width:960px}.mg{grid-template-columns:1fr}#mcw{height:320px}.rp-swot{grid-template-columns:1fr}}
 
 </style>
 </head>
@@ -183,7 +184,13 @@ const pc = (x, d = 2) => x == null ? "–" : (x > 0 ? "+" : "") + Number(x).toFi
 const C = {up: "#2f9e5f", down: "#d6455d", upL: "#9fd8b5", downL: "#f0a9b5", ink: "#141a26", blue: "#3b5bdb", grid: "#dfe3ea"};
 const NAMES = {NIFTY: "NIFTY", BANKNIFTY: "BANKNIFTY", SENSEX: "SENSEX"};
 let D = null, BY = {}, PATHS = {}, LAST_FULL = 0, H = null, G = null;
-const nowMin = () => Math.max(1, Math.min(375, Math.floor((Date.now() / 1000 + 19800) % 86400 / 60) - 555));
+const nowMin = (src = D) => {
+  if (src && src.market !== "open") {
+    const mx = Math.max(0, ...(src.stocks || []).map(s => (s.path && s.path.length ? s.path.at(-1)[0] : 0)));
+    return Math.max(1, Math.min(375, mx || 375));
+  }
+  return Math.max(1, Math.min(375, Math.floor((Date.now() / 1000 + 19800) % 86400 / 60) - 555));
+};
 
 // ---------- ladder chart: each bar a column of short dashes up to its close ----------
 function ladder(cv, bars, opt = {}) {
@@ -315,7 +322,7 @@ function draw() {
   });
   for (let m = 45; m < g.nm; m += 60) { const xx = g.X(m); x.beginPath(); x.moveTo(xx, g.T); x.lineTo(xx, g.B); x.stroke(); }
   [["09:15", 0], ["10:00", 45], ["11:00", 105], ["12:00", 165], ["13:00", 225], ["14:00", 285], ["15:00", 345]].forEach(([t, m]) => { if (m < g.nm - 20) x.fillText(t, g.X(m) - 14, g.Hs - 4); });
-  const tnow = new Date().toLocaleTimeString("en-GB", {timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit"});
+  const tnow = D.market !== "open" ? "15:30" : new Date().toLocaleTimeString("en-GB", {timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit"});
   x.fillStyle = C.ink; x.fillText(tnow, g.chartR - 16, g.Hs - 4);
   // side bar: green above zero, red below
   x.fillStyle = C.up; x.fillRect(g.L - 6, g.T, 2, y0 - g.T); x.fillStyle = C.down; x.fillRect(g.L - 6, y0, 2, g.B - y0);
@@ -499,7 +506,7 @@ async function load() {
     const nd = await (await fetch(full ? "/api/sm/live" : "/api/sm/live?paths=0")).json();
     if (!nd.stocks || !nd.stocks.length) { $("live").innerHTML = "loading the tape (about a minute)…"; return; }
     if (full) { LAST_FULL = Date.now(); PATHS = Object.fromEntries(nd.stocks.map(s => [s.sym, s.path])); }
-    const m = nowMin();
+    const m = nowMin(nd);
     nd.stocks.forEach(s => { const p = (PATHS[s.sym] = PATHS[s.sym] || []); if (p.length && p.at(-1)[0] >= m) p[p.length - 1] = [p.at(-1)[0], s.from_open]; else p.push([m, s.from_open]); s.path = p; });
     D = nd;
     $("live").innerHTML = (D.market === "open" ? '<span class="dot"></span>LIVE · ' : `MARKET ${esc(D.market).toUpperCase()} · `) + new Date(D.time).toLocaleTimeString("en-GB", {timeZone: "Asia/Kolkata"}) + (D.errors ? ' <span class="down">· retrying</span>' : "");

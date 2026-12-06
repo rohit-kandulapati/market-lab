@@ -1,3 +1,2 @@
-numpy
-pandas
-tzdata
+# Vercel runtime uses Python 3.12 standard library only (bundle < 5 MB).
+# For local backtesting or GitHub Actions snapshots, install requirements-actions.txt.

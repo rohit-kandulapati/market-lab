@@ -8,7 +8,7 @@ if [ -z "$PY" ]; then echo "Python 3.10+ is needed: https://www.python.org/downl
 "$PY" -c 'import sys; assert sys.version_info >= (3, 10), "Python 3.10 or newer is needed"'
 "$PY" -m venv .venv
 .venv/bin/pip install -q --upgrade pip
-.venv/bin/pip install -q -r requirements.txt
+.venv/bin/pip install -q -r requirements-actions.txt
 mkdir -p data
 .venv/bin/python -m lab.setup
 echo

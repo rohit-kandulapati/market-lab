@@ -1,5 +1,10 @@
 .venv/
 __pycache__/
-data/
 *.pyc
 .DS_Store
+.vercel/
+data/bars/
+data/history/
+data/swing_trades.pkl
+data/nse_cookies.txt
+data/days/

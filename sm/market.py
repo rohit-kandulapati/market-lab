@@ -1,6 +1,10 @@
 """NSE clock in IST (hours, holidays) and plain HTTP helpers shared by the app."""
 import json
+import shutil
+import subprocess
+import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime
@@ -11,12 +15,85 @@ import pandas as pd
 
 IST = ZoneInfo("Asia/Kolkata")
 UA = {"User-Agent": "Mozilla/5.0"}
+BROWSER_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
 DATA = Path(__file__).resolve().parent.parent / "data"
 DATA.mkdir(exist_ok=True)
 HOLI = DATA / "holidays.json"
+NSE_COOKIES = DATA / "nse_cookies.txt"
+_NSE_LOCK = threading.Lock()
+_NSE_SESSION_TTL = 1200  # refresh NSE session cookies every 20 minutes
+_CURL = shutil.which("curl")
+
+
+def _prime_nse_cookies(timeout=20, force=False):
+    """Initialize NSE session cookies via the nseindia.in landing page."""
+    if not _CURL:
+        return
+    with _NSE_LOCK:
+        if not force and NSE_COOKIES.exists() and (time.time() - NSE_COOKIES.stat().st_mtime) < _NSE_SESSION_TTL:
+            return
+        tmp = NSE_COOKIES.with_suffix(".tmp")
+        res = subprocess.run(
+            [
+                _CURL, "-sS", "--compressed", "-L", "--max-time", str(timeout),
+                "-c", str(tmp),
+                "-H", f"User-Agent: {BROWSER_UA}",
+                "-H", "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+                "-H", "Accept-Language: en-US,en;q=0.9",
+                "https://www.nseindia.in/",
+                "-o", "/dev/null", "-w", "%{http_code}",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode == 0 and res.stdout.strip() == "200" and tmp.exists():
+            tmp.replace(NSE_COOKIES)
+        else:
+            tmp.unlink(missing_ok=True)
+
+
+def _curl_nse(url, timeout=20):
+    """Fetch a www.nseindia.in endpoint using curl (HTTP/2 + session cookies)."""
+    _prime_nse_cookies(timeout=timeout)
+    for attempt in range(2):
+        cmd = [
+            _CURL, "-sS", "--compressed", "-L", "--max-time", str(timeout),
+            "-H", f"User-Agent: {BROWSER_UA}",
+            "-H", "Accept: application/json, text/plain, */*",
+            "-H", "Accept-Language: en-US,en;q=0.9",
+            "-H", "Referer: https://www.nseindia.in/",
+            "-w", "\n%{http_code}",
+        ]
+        if NSE_COOKIES.exists():
+            cmd.extend(["-b", str(NSE_COOKIES)])
+        cmd.append(url)
+        res = subprocess.run(cmd, capture_output=True)
+        if res.returncode != 0:
+            raise urllib.error.URLError(res.stderr.decode(errors="replace").strip() or "curl failed")
+        raw = res.stdout
+        nl = raw.rfind(b"\n")
+        body, code_b = (raw[:nl], raw[nl + 1:]) if nl != -1 else (b"", raw)
+        try:
+            code = int(code_b.strip())
+        except ValueError:
+            code = 0
+        if code in (401, 403) and attempt == 0:
+            _prime_nse_cookies(timeout=timeout, force=True)
+            continue
+        if code >= 400 or code == 0:
+            raise urllib.error.HTTPError(url, code or 500, f"HTTP Error {code}", None, None)
+        return body
 
 
 def get(url, timeout=20):
+    p = urllib.parse.urlparse(url)
+    if p.netloc in ("www.nseindia.com", "www.nseindia.in") and _CURL:
+        if p.netloc == "www.nseindia.com":
+            url = urllib.parse.urlunparse(p._replace(netloc="www.nseindia.in"))
+        return _curl_nse(url, timeout=timeout)
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()

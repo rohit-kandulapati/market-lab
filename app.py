@@ -4,6 +4,7 @@ Run ./run.sh, then open http://localhost:8810.
 
 Two data engines run side by side: sm/ (the Smart Money tape) and sx/ (the Sector Map)."""
 import json
+import os
 import threading
 import time
 import urllib.parse
@@ -26,7 +27,7 @@ from lab import research as RS
 from lab.strategies import STRATEGIES
 
 ROOT = Path(__file__).resolve().parent
-PORT = 8810
+PORT = int(os.environ.get("PORT", 8810))
 _C = {}
 
 

@@ -1,0 +1,43 @@
+name: Refresh Market Lab Snapshots
+
+on:
+  schedule:
+    # Every 6 hours (00:00, 06:00, 12:00, 18:00 UTC) + post-NSE-close Mon-Fri (10:35 UTC = 16:05 IST)
+    - cron: "0 */6 * * *"
+    - cron: "35 10 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements-actions.txt
+
+      - name: Install snapshot dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements-actions.txt
+
+      - name: Refresh Yahoo daily bars, Swing Lab radar, and JSON snapshots
+        run: python scripts/refresh_snapshots.py
+
+      - name: Commit updated snapshots
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f data/fno_meta.json data/daily_stats.json data/swing_summary.json data/swing_trades_cand.json
+          if git diff --cached --quiet; then
+            echo "No snapshot changes."
+          else
+            git commit -m "chore: refresh 6h market-lab snapshots"
+            git push
+          fi
